@@ -1,0 +1,1483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>FloodWebAR | Flood Simulation</title>
+    <meta name="description" content="Immersive AR flood visualization using WebXR technology">
+    <link rel="icon" type="image/jpeg" href="img/favicon.jpg">
+    <link rel="stylesheet" href="./vendor/leaflet/leaflet.css">
+    <link rel="stylesheet" href="./hq.css">
+    <script defer src="./vendor/leaflet/leaflet.js"></script>
+    
+    <style>
+        :root {
+            --neon-green: #00ff00;
+            --neon-pink: #ff00ff;
+            --neon-blue: #00ffff;
+            --neon-red: #ff3333;
+            --cyber-black: #050505;
+            --grid-color: rgba(0, 255, 255, 0.3);
+            --glow-intensity: 0 0 10px var(--neon-green), 0 0 20px var(--neon-green), 0 0 30px var(--neon-green);
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Courier New', Courier, monospace;
+            background: radial-gradient(circle at center, #1a0033 0%, #000000 50%, #000000 100%);
+            color: #ffffff;
+            overflow-x: hidden;
+            min-height: 100vh;
+            position: relative;
+            background-attachment: fixed;
+        }
+
+        /* Cyberpunk Grid Background */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(var(--grid-color) 1px, transparent 1px),
+                linear-gradient(90deg, var(--grid-color) 1px, transparent 1px);
+            background-size: 50px 50px;
+            opacity: 0.3;
+            animation: gridMove 20s linear infinite;
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        /* Digital Rain Effect */
+        .digital-rain {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: -1;
+            opacity: 0.1;
+        }
+
+        .rain-column {
+            position: absolute;
+            top: -100px;
+            font-family: 'Courier New', monospace;
+            color: var(--neon-green);
+            font-size: 14px;
+            animation: rain 15s linear infinite;
+            text-shadow: 0 0 5px var(--neon-green);
+        }
+
+        /* Scan Lines Effect */
+        .scanlines {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(
+                to bottom,
+                rgba(255,255,255,0),
+                rgba(255,255,255,0) 50%,
+                rgba(0,0,0,0.2) 50%,
+                rgba(0,0,0,0.2)
+            );
+            background-size: 100% 4px;
+            pointer-events: none;
+            z-index: 1;
+            animation: scan 8s linear infinite;
+        }
+
+        /* Cyberpunk Particle Background */
+        .particles {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: -1;
+            overflow: hidden;
+        }
+
+        .particle {
+            position: absolute;
+            background: rgba(0, 255, 255, 0.3);
+            border-radius: 50%;
+            box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+            animation: float 15s linear infinite;
+        }
+
+        .particle:nth-child(odd) {
+            background: rgba(255, 0, 255, 0.3);
+            box-shadow: 0 0 10px rgba(255, 0, 255, 0.5);
+            animation-duration: 20s;
+        }
+
+        .particle:nth-child(3n) {
+            background: rgba(0, 255, 0, 0.3);
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.5);
+            animation-duration: 25s;
+        }
+
+        /* Header Section */
+        header {
+            padding: 20px;
+            text-align: center;
+            border-bottom: 2px solid var(--neon-blue);
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
+            position: relative;
+            z-index: 10;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(10px);
+        }
+
+        .logo {
+            font-size: 2.5rem;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            color: var(--neon-green);
+            text-shadow: var(--glow-intensity);
+            margin-bottom: 10px;
+            animation: pulse 2s infinite;
+        }
+
+        .subtitle {
+            color: var(--neon-pink);
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            border: 1px solid var(--neon-pink);
+            padding: 5px 15px;
+            display: inline-block;
+            box-shadow: 0 0 10px rgba(255, 0, 255, 0.5);
+        }
+
+        /* Main Content */
+        main {
+            padding: 30px 20px;
+            max-width: 800px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 5;
+        }
+
+        .card {
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid var(--neon-blue);
+            padding: 25px;
+            margin-bottom: 25px;
+            border-radius: 8px;
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.2);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--neon-blue), transparent);
+            animation: scanline 3s infinite;
+        }
+
+        h2 {
+            color: var(--neon-blue);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-top: 0;
+            border-bottom: 1px solid var(--neon-blue);
+            padding-bottom: 10px;
+            text-shadow: 0 0 5px var(--neon-blue);
+        }
+
+        h3 {
+            color: var(--neon-green);
+            margin-top: 20px;
+            border-left: 3px solid var(--neon-green);
+            padding-left: 15px;
+        }
+
+        p {
+            line-height: 1.6;
+            margin-bottom: 15px;
+            color: #cccccc;
+        }
+
+        .highlight {
+            color: var(--neon-pink);
+            font-weight: bold;
+            text-shadow: 0 0 5px var(--neon-pink);
+        }
+
+        .warning {
+            background: rgba(255, 51, 51, 0.1);
+            border: 1px solid var(--neon-red);
+            padding: 15px;
+            border-radius: 4px;
+            color: var(--neon-red);
+            box-shadow: 0 0 10px rgba(255, 51, 51, 0.3);
+        }
+
+        /* Instructions List */
+        .instructions {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .instructions li {
+            padding: 20px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            align-items: flex-start;
+            gap: 15px;
+            transition: all 0.3s ease;
+        }
+
+        .instructions li:hover {
+            background: rgba(0, 255, 255, 0.05);
+            border-left: 3px solid var(--neon-blue);
+        }
+
+        .instructions li:last-child {
+            border-bottom: none;
+        }
+
+        .step-number {
+            color: var(--neon-blue);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-top: 0;
+            border-bottom: 1px solid var(--neon-blue);
+            padding-bottom: 2px;
+            text-shadow: 0 0 5px var(--neon-blue);
+        }
+
+        /* AR Container */
+        #container {
+            width: 100%;
+            height: 0;
+            padding-bottom: 56.25%; /* 16:9 aspect ratio */
+            background: #000;
+            position: relative;
+            overflow: hidden;
+            display: none;
+        }
+        
+        /* Back Button */
+        #ar-back-btn {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid var(--neon-blue);
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 100;
+            color: var(--neon-blue);
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.3);
+            transition: all 0.3s ease;
+        }
+        
+        #ar-back-btn:hover {
+            background: rgba(0, 255, 255, 0.2);
+            box-shadow: 0 0 25px rgba(0, 255, 255, 0.6);
+            transform: scale(1.1);
+        }
+        
+        #ar-back-btn:active {
+            transform: scale(0.95);
+        }
+        
+        #ar-back-btn svg {
+            width: 28px;
+            height: 28px;
+        }
+
+        /* AR Hint Overlay */
+        #ar-hint {
+            position: fixed;
+            bottom: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.85);
+            border: 2px solid var(--neon-blue);
+            padding: 15px 30px;
+            color: var(--neon-blue);
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            font-size: 1rem;
+            text-shadow: 0 0 10px var(--neon-blue);
+            border-radius: 8px;
+            z-index: 1000;
+            display: none;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
+            text-align: center;
+            max-width: 90%;
+            pointer-events: none;
+        }
+
+        #ar-hint.show {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+
+        /* Station Info Panel */
+        #station-info {
+            position: fixed;
+            bottom: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.9);
+            border: 2px solid var(--neon-green);
+            padding: 20px 30px;
+            color: var(--neon-green);
+            font-family: 'Courier New', monospace;
+            border-radius: 8px;
+            z-index: 1000;
+            display: none;
+            box-shadow: 0 0 25px rgba(0, 255, 0, 0.4);
+            text-align: center;
+            max-width: 90%;
+            pointer-events: none;
+            min-width: 360px;
+        }
+
+        #station-info.show {
+            display: block;
+            animation: fadeIn 0.3s ease;
+            opacity: 0.7;
+        }
+
+        #station-info h4 {
+            margin: 0 0 12px 0;
+            color: var(--neon-green);
+            font-size: 1.1rem;
+            text-shadow: 0 0 10px var(--neon-green);
+            border-bottom: 1px solid rgba(0, 255, 0, 0.3);
+            padding-bottom: 8px;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 0;
+            font-size: 0.9rem;
+        }
+
+        .info-label {
+            color: #aaa;
+        }
+
+        .info-value {
+            color: var(--neon-blue);
+            font-weight: bold;
+            text-shadow: 0 0 5px var(--neon-blue);
+        }
+
+        /* Graph Toggle Button */
+        .graph-toggle-btn {
+            background: transparent;
+            border: 1px solid var(--neon-blue);
+            border-radius: 4px;
+            padding: 6px 10px;
+            color: var(--neon-blue);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+            flex-shrink: 0;
+            margin-top: 2px; /* Small adjustment for visual centering */
+            margin-left: 12px;
+        }
+
+        .graph-toggle-btn:hover {
+            background: rgba(0, 255, 255, 0.2);
+            box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+        }
+
+        .graph-toggle-btn.active {
+            background: rgba(0, 255, 0, 0.2);
+            border-color: var(--neon-green);
+            color: var(--neon-green);
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.5);
+        }
+
+        .graph-toggle-btn svg {
+            width: 18px;
+            height: 18px;
+        }
+
+        /* Info Header Layout */
+        .info-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 12px;
+            pointer-events: auto;
+            gap: 10px;
+        }
+
+        .info-header h4 {
+            margin: 0;
+            flex: 1;
+            border-bottom: none;
+            padding-bottom: 0;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            line-height: 1.3;
+        }
+
+        /* Content Containers */
+        #info-content, #graph-content {
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            pointer-events: auto;
+        }
+
+        #graph-content.hidden {
+            display: none;
+        }
+
+        #info-content.hidden {
+            display: none;
+        }
+
+        /* Graph Container */
+        .graph-container {
+            background: rgba(0, 0, 0, 0.8);
+            border-radius: 4px;
+            padding: 10px;
+            margin-top: 10px;
+        }
+
+        .graph-title {
+            color: var(--neon-blue);
+            font-size: 0.8rem;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* Water Level Graph Canvas */
+        #water-level-graph {
+            width: 100%;
+            height: 120px;
+            border-radius: 4px;
+            background: rgba(0, 0, 0, 0.9);
+        }
+
+        /* Start Button */
+        .start-section {
+            text-align: center;
+            margin-top: 40px;
+            z-index: 20;
+        }
+
+        #startAR {
+            background: linear-gradient(45deg, var(--neon-green), var(--neon-blue));
+            color: #000;
+            border: 1px solid var(--neon-blue);
+            padding: 20px 40px;
+            font-size: 1.5rem;
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            text-transform: uppercase;
+            cursor: pointer;
+            border-radius: 8px;
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.4);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            letter-spacing: 2px;
+            text-shadow: 0 0 5px var(--neon-green);
+        }
+
+        #startAR:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 50px rgba(0, 255, 0, 0.8);
+        }
+
+        #startAR:active {
+            transform: scale(0.95);
+        }
+
+        #startAR::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+            transition: left 0.5s;
+        }
+
+        #startAR:hover::before {
+            left: 100%;
+        }
+
+        /* Status Messages */
+        .status {
+            margin-top: 20px;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid var(--neon-blue);
+            border-radius: 4px;
+            display: none;
+            text-align: center;
+        }
+
+        .status.show {
+            display: block;
+            animation: fadeIn 0.5s ease;
+        }
+
+        /* Animations */
+        @keyframes gridMove {
+            0% { transform: translateY(0) translateX(0); }
+            100% { transform: translateY(50px) translateX(50px); }
+        }
+
+        @keyframes rain {
+            0% { transform: translateY(-100px); }
+            100% { transform: translateY(100vh); }
+        }
+
+        @keyframes scan {
+            0% { transform: translateY(0); }
+            100% { transform: translateY(100vh); }
+        }
+
+        @keyframes scanline {
+            0% { left: -100%; }
+            100% { left: 100%; }
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .logo {
+                font-size: 2rem;
+            }
+            
+            main {
+                padding: 20px 15px;
+            }
+            
+            .card {
+                padding: 20px;
+            }
+            
+            #startAR {
+                padding: 15px 30px;
+                font-size: 1.2rem;
+            }
+
+            #ar-hint, #station-info {
+                font-size: 0.85rem;
+                padding: 12px 20px;
+                bottom: 20px;
+                min-width: 90%;
+            }
+
+            #station-info h4 {
+                font-size: 1rem;
+            }
+
+            .info-row {
+                font-size: 0.8rem;
+            }
+        }
+
+        /* Loading Animation */
+        .loading {
+            display: none;
+            text-align: center;
+            margin-top: 20px;
+            color: var(--neon-green);
+            font-family: 'Courier New', monospace;
+        }
+
+        .loading.show {
+            display: block;
+        }
+
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid var(--neon-green);
+            border-radius: 50%;
+            border-top-color: transparent;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        @keyframes float {
+            0% {
+                transform: translateY(100vh) translateX(0);
+                opacity: 0;
+            }
+            10% {
+                opacity: 1;
+            }
+            90% {
+                opacity: 1;
+            }
+            100% {
+                transform: translateY(-100px) translateX(100vw);
+                opacity: 0;
+            }
+        }
+
+        .mode-entry {
+            display: inline-block;
+            margin-top: 12px;
+            padding: 10px 14px;
+            border: 1px solid var(--neon-blue);
+            border-radius: 4px;
+            background: rgba(0, 255, 255, 0.1);
+            color: var(--neon-blue);
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .mode-entry[hidden], #hq-test-location-link[hidden] {
+            display: none;
+        }
+
+        .mode-entry:disabled {
+            opacity: 0.55;
+            cursor: default;
+        }
+
+        .mode-entry:not(:disabled):hover, .mode-entry:focus-visible {
+            background: rgba(0, 255, 255, 0.2);
+        }
+
+        .hq-mode-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        #hq-test-location-link {
+            display: inline-block;
+            margin-top: 12px;
+            color: var(--neon-blue);
+            font-size: 0.85rem;
+        }
+
+        #hq-start-status {
+            margin-bottom: 0;
+        }
+
+        /* Station Selection Styles */
+        .station-item {
+            background: rgba(0, 255, 255, 0.1);
+            border: 1px solid var(--neon-blue);
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .station-item:hover {
+            background: rgba(0, 255, 255, 0.2);
+            border-color: var(--neon-green);
+            transform: translateX(5px);
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.4);
+        }
+
+        .station-item h4 {
+            color: var(--neon-green);
+            margin: 0 0 10px 0;
+            font-size: 1.1rem;
+            text-shadow: 0 0 5px var(--neon-green);
+        }
+
+        .station-distance {
+            color: var(--neon-pink);
+            font-size: 0.9rem;
+            font-weight: bold;
+        }
+
+        .station-info {
+            color: #aaa;
+            font-size: 0.85rem;
+            margin-top: 5px;
+        }
+
+        .closest-label {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            background: var(--neon-red);
+            color: white;
+            padding: 2px 6px;
+            font-size: 0.7rem;
+            font-weight: bold;
+            border-radius: 3px;
+            text-transform: uppercase;
+            box-shadow: 0 0 5px rgba(255, 51, 51, 0.8);
+        }
+
+        .water-level-info {
+            margin-top: 12px;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.4);
+            border-left: 3px solid var(--neon-blue);
+            border-radius: 3px;
+        }
+
+        .water-level-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 5px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .water-level-row:last-child {
+            border-bottom: none;
+        }
+
+        .water-level-label {
+            color: #aaa;
+            font-size: 0.85rem;
+        }
+
+        .water-level-value {
+            color: var(--neon-green);
+            font-weight: bold;
+            font-size: 0.95rem;
+            text-shadow: 0 0 3px var(--neon-green);
+        }
+
+        /* Advanced Settings Section */
+        .advanced-settings {
+            margin-top: 20px;
+        }
+
+        .advanced-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            padding: 12px 15px;
+            background: rgba(255, 0, 255, 0.1);
+            border: 1px solid var(--neon-pink);
+            border-radius: 4px;
+            transition: all 0.3s ease;
+        }
+
+        .advanced-toggle:hover {
+            background: rgba(255, 0, 255, 0.2);
+            box-shadow: 0 0 10px rgba(255, 0, 255, 0.3);
+        }
+
+        .advanced-toggle h4 {
+            margin: 0;
+            color: var(--neon-pink);
+            font-size: 1rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .advanced-toggle-icon {
+            color: var(--neon-pink);
+            font-size: 1.2rem;
+            transition: transform 0.3s ease;
+        }
+
+        .advanced-toggle.open .advanced-toggle-icon {
+            transform: rotate(180deg);
+        }
+
+        .advanced-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease, padding 0.3s ease;
+            background: rgba(0, 0, 0, 0.5);
+            border-left: 2px solid var(--neon-pink);
+            border-right: 2px solid var(--neon-pink);
+            border-bottom: 2px solid var(--neon-pink);
+            border-radius: 0 0 4px 4px;
+        }
+
+        .advanced-content.open {
+            max-height: 400px;
+            padding: 15px;
+            overflow-y: auto;
+        }
+
+        .advanced-content.open::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .advanced-content.open::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 4px;
+        }
+
+        .advanced-content.open::-webkit-scrollbar-thumb {
+            background: var(--neon-pink);
+            border-radius: 4px;
+        }
+
+        .advanced-content.open::-webkit-scrollbar-thumb:hover {
+            background: var(--neon-blue);
+        }
+
+        .settings-group {
+            margin-bottom: 15px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .settings-group:last-child {
+            margin-bottom: 0;
+            padding-bottom: 0;
+            border-bottom: none;
+        }
+
+        .setting-label {
+            display: block;
+            color: var(--neon-blue);
+            font-size: 0.9rem;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .setting-description {
+            font-size: 0.8rem;
+            color: #888;
+            margin-bottom: 10px;
+        }
+
+        /* Toggle Switch */
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 50px;
+            height: 26px;
+        }
+
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(255, 255, 255, 0.1);
+            transition: 0.3s;
+            border-radius: 26px;
+            border: 1px solid var(--neon-blue);
+        }
+
+        .toggle-slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 3px;
+            bottom: 3px;
+            background-color: #aaa;
+            transition: 0.3s;
+            border-radius: 50%;
+        }
+
+        input:checked + .toggle-slider {
+            background-color: rgba(0, 255, 0, 0.2);
+            border-color: var(--neon-green);
+        }
+
+        input:checked + .toggle-slider:before {
+            transform: translateX(24px);
+            background-color: var(--neon-green);
+            box-shadow: 0 0 10px var(--neon-green);
+        }
+
+        .toggle-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .toggle-label {
+            color: #ccc;
+            font-size: 0.9rem;
+        }
+
+        /* Number Input */
+        .cyber-input {
+            width: 100%;
+            padding: 10px 15px;
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid var(--neon-blue);
+            border-radius: 4px;
+            color: var(--neon-green);
+            font-family: 'Courier New', monospace;
+            font-size: 1rem;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+
+        .cyber-input:focus {
+            border-color: var(--neon-pink);
+            box-shadow: 0 0 10px rgba(255, 0, 255, 0.3);
+        }
+
+        .cyber-input::placeholder {
+            color: #555;
+        }
+
+        .input-unit {
+            color: #888;
+            font-size: 0.85rem;
+            margin-left: 8px;
+        }
+
+        /* Input with Reset Button */
+        .input-with-reset {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .input-with-reset .cyber-input {
+            flex: 1;
+        }
+
+        .reset-height-btn {
+            width: 36px;
+            height: 36px;
+            background: rgba(0, 255, 255, 0.1);
+            border: 1px solid var(--neon-blue);
+            border-radius: 50%;
+            color: var(--neon-blue);
+            font-size: 1.2rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+
+        .reset-height-btn:hover {
+            background: rgba(0, 255, 255, 0.3);
+            border-color: var(--neon-green);
+            color: var(--neon-green);
+            box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+            transform: rotate(-180deg);
+        }
+
+        .reset-height-btn:active {
+            transform: rotate(-180deg) scale(0.9);
+        }
+
+        .reset-height-btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .reset-height-btn:disabled:hover {
+            background: rgba(0, 255, 255, 0.1);
+            border-color: var(--neon-blue);
+            color: var(--neon-blue);
+            box-shadow: none;
+            transform: none;
+        }
+    </style>
+</head>
+<body>
+    <!-- Digital Rain Background -->
+    <div class="digital-rain" id="digitalRain"></div>
+    
+    <!-- Scan Lines Overlay -->
+    <div class="scanlines"></div>
+
+    <header>
+        <div class="logo">FloodWebAR</div>
+        <div class="subtitle">Live Flood Simulation</div>
+    </header>
+
+    <main>
+        <div class="card">
+            <h2>System Overview</h2>
+            <p><span class="highlight">FloodWebAR</span> is an <span class="highlight">immersive augmented reality</span> application that visualizes flood scenarios in your physical environment using <span class="highlight">WebXR technology</span>.</p>
+            
+            <div class="warning">
+                ⚠️ <strong>SYSTEM REQUIREMENTS:</strong> This application requires AR-capable device with camera permissions enabled.
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Initialization Protocol</h3>
+            <p>Follow these steps to initialize the AR environment:</p>
+            
+            <ol class="instructions">
+                <li>
+                    <div class="step-number">1</div>
+                    <div>
+                        <strong>Camera Access:</strong> Grant camera permissions when prompted. This is required for <span class="highlight">environmental scanning</span>.
+                    </div>
+                </li>
+                <li>
+                    <div class="step-number">2</div>
+                    <div>
+                        <strong>Surface Detection:</strong> Slowly move your device around to scan the environment. The system needs to detect <span class="highlight">flat surfaces</span> for accurate placement.
+                    </div>
+                </li>
+                <li>
+                    <div class="step-number">3</div>
+                    <div>
+                        <strong>Origin Placement:</strong> Once the <span class="highlight">tracking cursor</span> appears, <span class="highlight">tap the screen</span> to place the origin point. <strong>CRITICAL:</strong> Place this on the <span class="highlight">floor</span> for optimal results.
+                    </div>
+                </li>
+                <li>
+                    <div class="step-number">4</div>
+                    <div>
+                        <strong>Flood Simulation:</strong> After placement, the <span class="highlight">flood model</span> will activate and simulate water levels in your environment.
+                    </div>
+                </li>
+            </ol>
+        </div>
+
+        <div class="card">
+            <h3>Operational Guidelines</h3>
+            <ul>
+                <li><span class="highlight">Lighting Conditions:</span> Ensure adequate lighting for optimal surface detection</li>
+                <li><span class="highlight">Surface Requirements:</span> Flat, textured surfaces work best for tracking</li>
+                <li><span class="highlight">Device Stability:</span> Hold device steady during initialization</li>
+                <li><span class="highlight">Clear Space:</span> Ensure sufficient physical space for safe AR interaction</li>
+            </ul>
+        </div>
+
+        <div class="card" id="hq-mode" lang="de">
+            <h3>Hochwasserszenarien an der Panke</h3>
+            <div class="hq-mode-actions">
+                <button type="button" class="mode-entry" id="hq-start" disabled>HQ an meinem Standort</button>
+                <button type="button" class="mode-entry" id="hq-start-test" disabled>HQ mit Teststandort</button>
+            </div>
+            <a id="hq-test-location-link" target="_blank" rel="noopener" hidden>Testpunkt im Bürgerpark auf der Karte</a>
+            <p id="hq-start-status" role="status" hidden></p>
+        </div>
+
+        <div class="card" id="stationCard">
+            <h3>Station Selection</h3>
+            <p>Select a water level measuring station for flood data visualization:</p>
+            
+            <div id="locationInfo" style="display: none;">
+                <p><span class="highlight">Your Location:</span> <span id="userCoords"></span></p>
+            </div>
+            
+            <button type="button" class="mode-entry" id="loadStations" disabled>Find nearby stations</button>
+            <div id="stationList" style="margin-top: 20px;"></div>
+
+            <!-- Advanced Settings Section -->
+            <div class="advanced-settings">
+                <div class="advanced-toggle" id="advancedToggle">
+                    <h4>⚙️ Advanced Settings</h4>
+                    <span class="advanced-toggle-icon">▼</span>
+                </div>
+                <div class="advanced-content" id="advancedContent">
+                    
+                    <!-- Demo Mode Toggle -->
+                    <div class="settings-group">
+                        <label class="setting-label">Demo Mode</label>
+                        <div class="setting-description">Use simulated flood data instead of live station data</div>
+                        <div class="toggle-container">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="demoModeToggle">
+                                <span class="toggle-slider"></span>
+                            </label>
+                            <span class="toggle-label" id="demoModeLabel">Disabled</span>
+                        </div>
+                    </div>
+
+                    <!-- Location Height Input -->
+                    <div class="settings-group">
+                        <label class="setting-label">Location Height</label>
+                        <div class="setting-description">Set your location's elevation above sea level</div>
+                        <div class="input-with-reset">
+                            <input type="number" class="cyber-input" id="locationHeightInput" placeholder="0" step="0.1">
+                            <button type="button" class="reset-height-btn" id="resetHeightBtn" title="Restore detected height">
+                                ↻
+                            </button>
+                        </div>
+                        <span class="input-unit">meters</span>
+                    </div>
+
+                    <!-- Height Offset Input -->
+                    <div class="settings-group">
+                        <label class="setting-label">Height Offset</label>
+                        <div class="setting-description">Adjust the flood level display offset</div>
+                        <input type="number" class="cyber-input" id="heightOffsetInput" placeholder="0" step="0.1">
+                        <span class="input-unit">meters</span>
+                    </div>
+
+                    <!-- Water Plane Size Input -->
+                    <div class="settings-group">
+                        <label class="setting-label" for="waterPlaneSizeInput">Water Plane Size</label>
+                        <div class="setting-description" id="waterPlaneSizeDescription">Set the width and length of the water surface</div>
+                        <input type="number" class="cyber-input" id="waterPlaneSizeInput" value="8" min="1" max="50" step="0.1" required aria-describedby="waterPlaneSizeDescription">
+                        <span class="input-unit">meters per side</span>
+                    </div>
+
+                    <!-- Contour Smoothing Input -->
+                    <div class="settings-group">
+                        <label class="setting-label" for="contourSmoothingInput">Contour Smoothing</label>
+                        <div class="setting-description" id="contourSmoothingDescription">Smooth object outlines derived from the depth map (0 = detailed, 10 = strongest test smoothing)</div>
+                        <input type="number" class="cyber-input" id="contourSmoothingInput" value="1" min="0" max="10" step="0.1" required aria-describedby="contourSmoothingDescription">
+                        <span class="input-unit">factor</span>
+                    </div>
+
+                    <!-- HUD Toggle -->
+                    <div class="settings-group">
+                        <label class="setting-label">Heads-Up Display</label>
+                        <div class="setting-description">Show/hide the AR overlay interface</div>
+                        <div class="toggle-container">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="hudToggle" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                            <span class="toggle-label" id="hudLabel">Enabled</span>
+                        </div>
+                    </div>
+
+                    <!-- Underwater Effect Toggle -->
+                    <div class="settings-group">
+                        <label class="setting-label" for="underwaterEffectToggle">Underwater View</label>
+                        <div class="setting-description">Tint and haze the AR view while the camera is below the water level</div>
+                        <div class="toggle-container">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="underwaterEffectToggle" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                            <span class="toggle-label" id="underwaterEffectLabel">Enabled</span>
+                        </div>
+                    </div>
+
+                    <!-- Depth Map Toggle -->
+                    <div class="settings-group">
+                        <label class="setting-label">Depth Map Debug View</label>
+                        <div class="setting-description">Show the processed depth image for diagnostics. Object occlusion remains active when hidden.</div>
+                        <div class="toggle-container">
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="depthMapToggle">
+                                <span class="toggle-slider"></span>
+                            </label>
+                            <span class="toggle-label" id="depthMapLabel">Disabled</span>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <div class="start-section" style="display: none;" id="arSection">
+            <button id="startAR">Initialize AR System</button>
+            <div class="loading" id="loadingStatus">Initializing AR environment</div>
+            <div class="status" id="statusMessage"></div>
+        </div>
+    </main>
+
+    <div id="container">
+        <!-- Back Button - top left -->
+        <button id="ar-back-btn" title="Exit AR">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+        </button>
+        
+        <!-- AR Hint Overlay - inside container for DOM overlay visibility -->
+        <div id="ar-hint">Wait until cursor is visible, then tap to place anchor</div>
+        
+        <!-- Station Info Panel - shown after anchor placement -->
+        <div id="station-info">
+            <div class="info-header">
+                <h4 id="info-station-name">Station Name</h4>
+                <button id="graph-toggle" class="graph-toggle-btn" title="Toggle Water Level Graph">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                    </svg>
+                </button>
+            </div>
+            <div id="info-content">
+                <div class="info-row">
+                    <span class="info-label">Current Level:</span>
+                    <span class="info-value" id="info-current-level">-- cm</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Max 12h Forecast:</span>
+                    <span class="info-value" id="info-max-forecast">-- cm</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Water Height (AR):</span>
+                    <span class="info-value" id="info-ar-height">-- m</span>
+                </div>
+            </div>
+            <div id="graph-content" class="hidden">
+                <div class="graph-title">Wasserstand (36h: 24h + 12h Vorhersage)</div>
+                <canvas id="water-level-graph" width="280" height="120"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="hq-xr" id="hq-xr" lang="de" hidden>
+        <div class="hq-ui">
+            <div class="hq-toolbar" role="group" aria-label="AR-Steuerung" data-xr-ui>
+                <button type="button" id="hq-exit" class="hq-surface hq-icon-button" aria-label="AR verlassen">
+                    <span class="hq-chevron" aria-hidden="true"></span>
+                </button>
+                <div class="hq-surface hq-scenarios" role="group" aria-label="Hochwasserszenario">
+                    <button type="button" data-scenario="frequent" aria-pressed="false">HQhäufig</button>
+                    <button type="button" data-scenario="hq100" aria-pressed="true">HQ100</button>
+                    <button type="button" data-scenario="rare" aria-pressed="false">HQselten</button>
+                </div>
+                <button type="button" id="hq-help" class="hq-surface hq-help" aria-label="Hilfsinfos" aria-controls="hq-info" aria-expanded="true">
+                    <span class="hq-info-icon" aria-hidden="true">i</span><span class="hq-help-label">Hilfsinfos</span>
+                </button>
+            </div>
+
+            <p id="hq-test-badge" class="hq-surface hq-test-badge" hidden>Teststandort aktiv</p>
+
+            <section id="hq-info" class="hq-surface hq-info" aria-label="Angaben zur AR-Ansicht" data-xr-ui>
+                <dl>
+                    <div class="hq-depth-row">
+                        <dt>Angezeigte Höhe</dt>
+                        <dd id="hq-estimate">–</dd>
+                    </div>
+                    <div>
+                        <dt>Amtliche Tiefenklasse</dt>
+                        <dd id="hq-depth-class">–</dd>
+                    </div>
+                    <div>
+                        <dt>Anker</dt>
+                        <dd id="hq-anchor-status">Noch nicht gesetzt</dd>
+                    </div>
+                    <div>
+                        <dt id="hq-location-label">GPS am Anker</dt>
+                        <dd id="hq-accuracy">–</dd>
+                    </div>
+                </dl>
+                <button type="button" id="hq-retry-data" class="hq-text-button" hidden>HQ-Daten neu laden</button>
+                <button type="button" id="hq-reanchor" class="hq-text-button" hidden>Latte neu setzen</button>
+            </section>
+
+            <p id="hq-hint" class="hq-surface hq-hint" role="status"></p>
+
+            <section id="hq-map-sheet" class="hq-surface hq-map-sheet" aria-label="Orientierungskarte" data-xr-ui>
+                <button type="button" id="hq-map-handle" class="hq-map-handle" aria-label="Karte vergrößern" aria-expanded="false" aria-controls="hq-map">
+                    <span class="hq-grip" aria-hidden="true"></span><span>Karte</span>
+                </button>
+                <div id="hq-map" aria-label="Karte des Panke-Pilotgebiets"></div>
+                <div class="hq-map-legend"><span id="hq-map-swatch" aria-hidden="true"></span><span id="hq-map-scenario">HQ100</span></div>
+                <button type="button" id="hq-recenter" class="hq-surface hq-icon-button hq-recenter" aria-label="Auf meinen Standort zentrieren" disabled>
+                    <span class="hq-locate-icon" aria-hidden="true"></span>
+                </button>
+                <p id="hq-map-status" class="hq-map-status" role="status" hidden></p>
+            </section>
+        </div>
+    </div>
+
+    <script>
+        // Generate Digital Rain Effect
+        function createDigitalRain() {
+            const container = document.getElementById('digitalRain');
+            const width = window.innerWidth;
+            const columns = Math.floor(width / 20);
+            
+            for (let i = 0; i < columns; i++) {
+                const column = document.createElement('div');
+                column.className = 'rain-column';
+                column.style.left = (i * 20) + 'px';
+                column.style.animationDelay = Math.random() * 5 + 's';
+                column.style.animationDuration = (Math.random() * 10 + 10) + 's';
+                
+                // Generate random characters
+                let text = '';
+                for (let j = 0; j < 20; j++) {
+                    text += String.fromCharCode(Math.floor(Math.random() * 94) + 33);
+                }
+                column.textContent = text;
+                
+                container.appendChild(column);
+            }
+        }
+
+        // Handle Start Button
+        document.getElementById('startAR').addEventListener('click', function() {
+            const button = document.getElementById('startAR');
+            const loading = document.getElementById('loadingStatus');
+            const status = document.getElementById('statusMessage');
+            
+            button.style.display = 'none';
+            loading.classList.add('show');
+            status.textContent = 'AR System Initializing... Please wait...';
+            status.classList.add('show');
+            
+            // Simulate loading delay before AR activation
+            setTimeout(() => {
+                loading.classList.remove('show');
+                status.textContent = 'AR Environment Ready. Allow camera access and move device to scan surfaces.';
+                status.style.color = 'var(--neon-green)';
+                
+                // Show AR container
+                document.getElementById('container').style.display = 'block';
+            }, 2000);
+        });
+
+        // Generate Floating Particles
+        function createParticles() {
+            const container = document.createElement('div');
+            container.className = 'particles';
+            document.body.appendChild(container);
+            
+            const particleCount = 20;
+            
+            for (let i = 0; i < particleCount; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'particle';
+                
+                // Random size between 2px and 6px
+                const size = Math.random() * 4 + 2;
+                particle.style.width = size + 'px';
+                particle.style.height = size + 'px';
+                
+                // Random starting position
+                const startX = Math.random() * window.innerWidth;
+                const startY = Math.random() * window.innerHeight;
+                
+                particle.style.left = startX + 'px';
+                particle.style.top = startY + 'px';
+                
+                // Random animation duration
+                const duration = Math.random() * 15 + 10;
+                particle.style.animationDuration = duration + 's';
+                
+                // Random delay
+                particle.style.animationDelay = Math.random() * 5 + 's';
+                
+                container.appendChild(particle);
+            }
+        }
+
+        // Advanced Settings Toggle
+        const advancedToggle = document.getElementById('advancedToggle');
+        const advancedContent = document.getElementById('advancedContent');
+        
+        if (advancedToggle && advancedContent) {
+            advancedToggle.addEventListener('click', () => {
+                advancedToggle.classList.toggle('open');
+                advancedContent.classList.toggle('open');
+            });
+        }
+
+        // Demo Mode Toggle Label Update
+        const demoModeToggle = document.getElementById('demoModeToggle');
+        const demoModeLabel = document.getElementById('demoModeLabel');
+        
+        if (demoModeToggle && demoModeLabel) {
+            demoModeToggle.addEventListener('change', () => {
+                demoModeLabel.textContent = demoModeToggle.checked ? 'Enabled' : 'Disabled';
+            });
+        }
+
+        // HUD Toggle Label Update
+        const hudToggle = document.getElementById('hudToggle');
+        const hudLabel = document.getElementById('hudLabel');
+        
+        if (hudToggle && hudLabel) {
+            hudToggle.addEventListener('change', () => {
+                hudLabel.textContent = hudToggle.checked ? 'Enabled' : 'Disabled';
+            });
+        }
+
+        // Underwater Effect Toggle Label Update
+        const underwaterEffectToggle = document.getElementById('underwaterEffectToggle');
+        const underwaterEffectLabel = document.getElementById('underwaterEffectLabel');
+
+        if (underwaterEffectToggle && underwaterEffectLabel) {
+            underwaterEffectToggle.addEventListener('change', () => {
+                underwaterEffectLabel.textContent = underwaterEffectToggle.checked ? 'Enabled' : 'Disabled';
+            });
+        }
+
+        // Depth Map Toggle Label Update
+        const depthMapToggle = document.getElementById('depthMapToggle');
+        const depthMapLabel = document.getElementById('depthMapLabel');
+
+        if (depthMapToggle && depthMapLabel) {
+            depthMapToggle.addEventListener('change', () => {
+                depthMapLabel.textContent = depthMapToggle.checked ? 'Enabled' : 'Disabled';
+            });
+        }
+
+        // Initialize on load
+        window.addEventListener('load', () => {
+            createDigitalRain();
+            createParticles();
+        });
+        
+        window.addEventListener('resize', () => {
+            document.getElementById('digitalRain').innerHTML = '';
+            createDigitalRain();
+        });
+    </script>
+
+    <script type="module" src="./js/hq.js"></script>
+    <script type="module" src="js/main.js"></script>
+</body>
+</html>
