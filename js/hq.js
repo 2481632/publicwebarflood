@@ -1,4 +1,5 @@
-import { AnchorManager } from './AnchorManager.js';
+import { AnchorManager, MIN_WATER_PLANE_SIZE_METERS, MAX_WATER_PLANE_SIZE_METERS } from './AnchorManager.js';
+import { getWaterPlaneSizeMeters } from './waterPlaneSettings.js';
 import { DebugState } from './DebugState.js';
 import { DepthSensingManager } from './DepthSensingManager.js';
 import { HitTestManager } from './HitTestManager.js';
@@ -208,6 +209,11 @@ function reportXrError(error) {
 async function startAr(trigger, testLocation = null) {
     if (active) return;
     showMessage(startStatus, '');
+    const waterPlaneSizeMeters = getWaterPlaneSizeMeters();
+    if (waterPlaneSizeMeters === null) {
+        showMessage(startStatus, `Bitte eine Wasserflächengröße zwischen ${MIN_WATER_PLANE_SIZE_METERS} und ${MAX_WATER_PLANE_SIZE_METERS} Metern eingeben.`);
+        return;
+    }
     if (!navigator.xr) {
         reportXrError();
         return;
@@ -257,7 +263,7 @@ async function startAr(trigger, testLocation = null) {
         session.depth = new DepthSensingManager(session.xr, root);
         session.underwater = new UnderwaterEffectManager(session.xr.scene, session.xr.camera);
         session.anchor = new AnchorManager(session.xr.scene, session.hitTest, model, session.xr.camera,
-            session.depth, undefined, undefined, { useLevelingStaff: true });
+            session.depth, waterPlaneSizeMeters, undefined, { useLevelingStaff: true });
         session.map = new HqMap({
             sheet: byId('hq-map-sheet'), container: byId('hq-map'), handle: byId('hq-map-handle'),
             recenter, status: byId('hq-map-status')

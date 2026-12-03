@@ -2,7 +2,7 @@ import { XRSessionManager } from './XRSessionManager.js';
 import { HitTestManager } from './HitTestManager.js';
 import {
     AnchorManager,
-    DEFAULT_WATER_PLANE_SIZE_METERS,
+
     MIN_WATER_PLANE_SIZE_METERS,
     MAX_WATER_PLANE_SIZE_METERS,
     DEFAULT_CONTOUR_SMOOTHING,
@@ -16,6 +16,7 @@ import { DebugState } from './DebugState.js';
 import { StationSelector } from './StationSelector.js';
 import { DepthSensingManager } from './DepthSensingManager.js';
 import { UnderwaterEffectManager } from './UnderwaterEffectManager.js';
+import { getWaterPlaneSizeMeters } from './waterPlaneSettings.js';
 
 let xrSessionManager;
 let hitTestManager;
@@ -31,18 +32,6 @@ let selectedStation = null;
 let detectedAltitude = null;
 let isHeightManuallyEntered = false;
 
-function getWaterPlaneSizeMeters() {
-    const input = document.getElementById('waterPlaneSizeInput');
-    const value = Number(input?.value ?? DEFAULT_WATER_PLANE_SIZE_METERS);
-
-    if (!Number.isFinite(value)
-        || value < MIN_WATER_PLANE_SIZE_METERS
-        || value > MAX_WATER_PLANE_SIZE_METERS) {
-        return null;
-    }
-
-    return value;
-}
 
 function getContourSmoothing() {
     const input = document.getElementById('contourSmoothingInput');
